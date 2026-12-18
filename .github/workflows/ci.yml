@@ -1,0 +1,51 @@
+
+name: SecureShare DevSecOps CI Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  security-and-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install bandit pip-audit
+
+      - name: Run automated tests
+        env:
+          SECRET_KEY: test-secret-key-for-github-actions
+        run: pytest -v
+
+      - name: Run Bandit security scan
+        run: bandit -r . -x ./venv,./.git,./tests
+
+      - name: Audit Python dependencies
+        run: pip-audit
+
+      - name: Build Docker image
+        run: docker build -t secureshare:ci .
+
+      - name: Scan Docker image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: secureshare:ci
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
